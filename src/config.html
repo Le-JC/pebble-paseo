@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Paseo chat settings</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #ffffff;
+    --fg: #1a1a1a;
+    --muted: #5a5a5a;
+    --border: #b8b8b8;
+    --field-bg: #ffffff;
+    --button-bg: #e9e9e9;
+    --button-fg: #1a1a1a;
+    --primary-bg: #1f5fbf;
+    --primary-fg: #ffffff;
+    --focus: #1a5fd0;
+    --error: #b00020;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121212;
+      --fg: #f0f0f0;
+      --muted: #b0b0b0;
+      --border: #6a6a6a;
+      --field-bg: #1e1e1e;
+      --button-bg: #2c2c2c;
+      --button-fg: #f0f0f0;
+      --primary-bg: #6ea8ff;
+      --primary-fg: #08162e;
+      --focus: #8ec1ff;
+      --error: #ff8a9a;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 16px;
+    line-height: 1.4;
+    padding: 16px;
+    max-width: 480px;
+  }
+  h1 { font-size: 1.5rem; margin: 0 0 8px; }
+  h2 { font-size: 1.125rem; margin: 0 0 12px; }
+  .status { margin: 0 0 16px; color: var(--muted); }
+  .status.error { color: var(--error); font-weight: 600; }
+  section, details { margin: 0 0 20px; }
+  details > summary {
+    cursor: pointer;
+    font-size: 1.125rem;
+    font-weight: 600;
+    min-height: 44px;
+    padding: 10px 0;
+  }
+  details[open] > summary { margin-bottom: 8px; }
+  .field { margin: 0 0 14px; }
+  label { display: block; margin: 0 0 6px; font-weight: 500; }
+  .hint { margin: 8px 0 0; font-size: 0.875rem; color: var(--muted); }
+  input, select, button {
+    font-family: inherit;
+    font-size: 16px;
+    line-height: 1.25;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--field-bg);
+    color: var(--fg);
+  }
+  button {
+    background: var(--button-bg);
+    color: var(--button-fg);
+    cursor: pointer;
+    font-weight: 600;
+    margin: 0 0 10px;
+  }
+  button.primary {
+    background: var(--primary-bg);
+    color: var(--primary-fg);
+    border-color: transparent;
+  }
+  button:disabled { opacity: 0.55; cursor: default; }
+  input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+</style>
+</head>
+<body>
+<h1>Paseo chat</h1>
+<p id="status" class="status" role="status">Loading…</p>
+
+<section id="defaults" hidden>
+  <h2>Defaults</h2>
+  <div class="field">
+    <label for="directory">Directory</label>
+    <select id="directory">
+      <option value="">Choose a directory</option>
+      <option value="__other">Other path…</option>
+    </select>
+  </div>
+  <div class="field" id="customRow" hidden>
+    <label for="custom">Full path on your server</label>
+    <input id="custom" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+  </div>
+  <div class="field">
+    <label for="profile">Agent profile</label>
+    <select id="profile">
+      <option value="">Choose a profile</option>
+    </select>
+  </div>
+  <button id="save" type="button" class="primary">Save</button>
+  <p class="hint">New chats from your watch start here. Shortcut: on your watch, assign Paseo chat to a Quick Launch button.</p>
+</section>
+
+<details id="connection" open>
+  <summary>Connection</summary>
+  <div class="field">
+    <label for="link">Pairing link</label>
+    <input id="link" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://app.paseo.sh/#offer=…">
+    <p class="hint">On your computer, run: paseo daemon pair. Keep this link private.</p>
+  </div>
+  <div class="field">
+    <label for="password">Paseo password</label>
+    <input id="password" type="password" autocomplete="off" placeholder="Only if your server has one">
+  </div>
+  <button id="pair" type="button" class="primary">Pair</button>
+  <button id="forget" type="button" hidden>Forget this server</button>
+</details>
+
+<button id="refresh" type="button" hidden>Refresh lists</button>
+
+<script>
+(function () {
+  "use strict";
+
+  var statusEl = document.getElementById("status");
+  var defaultsEl = document.getElementById("defaults");
+  var connectionEl = document.getElementById("connection");
+  var directoryEl = document.getElementById("directory");
+  var customRowEl = document.getElementById("customRow");
+  var customEl = document.getElementById("custom");
+  var profileEl = document.getElementById("profile");
+  var saveEl = document.getElementById("save");
+  var linkEl = document.getElementById("link");
+  var passwordEl = document.getElementById("password");
+  var pairEl = document.getElementById("pair");
+  var forgetEl = document.getElementById("forget");
+  var refreshEl = document.getElementById("refresh");
+
+  var state = {
+    paired: false,
+    hostname: "",
+    hasPassword: false,
+    directory: "",
+    profileId: "",
+    directories: [],
+    profiles: [],
+    problem: ""
+  };
+
+  var busy = false;
+  var ready = false;
+  var forgetTimer = null;
+  var forgetArmed = false;
+
+  function setStatus(text, isError) {
+    statusEl.textContent = text;
+    statusEl.className = isError ? "status error" : "status";
+  }
+
+  function setButtonsDisabled(disabled) {
+    var buttons = document.querySelectorAll("button");
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].disabled = disabled;
+    }
+  }
+
+  function setBusy(on, label) {
+    busy = on;
+    setButtonsDisabled(on);
+    if (on) setStatus(label, false);
+  }
+
+  function resetForget() {
+    if (forgetTimer !== null) {
+      clearTimeout(forgetTimer);
+      forgetTimer = null;
+    }
+    forgetArmed = false;
+    forgetEl.textContent = "Forget this server";
+  }
+
+  function clearSelect(el) {
+    el.options.length = 0;
+  }
+
+  function syncCustom() {
+    customRowEl.hidden = directoryEl.value !== "__other";
+  }
+
+  function renderDefaults() {
+    clearSelect(directoryEl);
+    directoryEl.add(new Option("Choose a directory", ""));
+    var foundDirectory = false;
+    for (var i = 0; i < state.directories.length; i++) {
+      var d = state.directories[i] || {};
+      if (d.path === undefined || d.path === null || d.path === "") continue;
+      var path = String(d.path);
+      if (path === state.directory) foundDirectory = true;
+      var label = d.label === undefined || d.label === null ? path : String(d.label);
+      directoryEl.add(new Option(label, path));
+    }
+    if (state.directory && state.directory !== "__other" && !foundDirectory) {
+      directoryEl.add(new Option(state.directory, state.directory));
+    }
+    directoryEl.add(new Option("Other path…", "__other"));
+    directoryEl.value = state.directory || "";
+    syncCustom();
+
+    clearSelect(profileEl);
+    profileEl.add(new Option("Choose a profile", ""));
+    var foundProfile = false;
+    for (var j = 0; j < state.profiles.length; j++) {
+      var p = state.profiles[j] || {};
+      if (p.id === undefined || p.id === null || p.id === "") continue;
+      var id = String(p.id);
+      if (id === state.profileId) foundProfile = true;
+      var name = p.name === undefined || p.name === null ? id : String(p.name);
+      var text = name;
+      if (p.detail !== undefined && p.detail !== null && p.detail !== "") {
+        text += " (" + p.detail + ")";
+      }
+      profileEl.add(new Option(text, id));
+    }
+    if (state.profileId && !foundProfile) {
+      profileEl.add(new Option(state.problem ? "Saved profile" : "Saved profile (not found)", state.profileId));
+    }
+    profileEl.value = state.profileId || "";
+  }
+
+  function renderAll() {
+    defaultsEl.hidden = !state.paired;
+    connectionEl.open = !state.paired || !!state.problem;
+    pairEl.textContent = state.paired ? "Update connection" : "Pair";
+    forgetEl.hidden = !state.paired;
+    refreshEl.hidden = !state.paired;
+    passwordEl.placeholder = state.hasPassword ? "Saved" : "Only if your server has one";
+    resetForget();
+    renderDefaults();
+    if (!state.paired) {
+      setStatus("Not paired", false);
+    } else if (state.problem) {
+      setStatus(state.problem, true);
+    } else {
+      setStatus("Connected to " + state.hostname, false);
+    }
+  }
+
+  function applyStatus(reply) {
+    var paired = !!(reply && reply.paired);
+    state.paired = paired;
+    if (paired) {
+      state.hostname = reply.hostname === undefined || reply.hostname === null ? "" : String(reply.hostname);
+      state.hasPassword = !!reply.hasPassword;
+      state.directory = reply.directory === undefined || reply.directory === null ? "" : String(reply.directory);
+      state.profileId = reply.profileId === undefined || reply.profileId === null ? "" : String(reply.profileId);
+      state.directories = Array.isArray(reply.directories) ? reply.directories : [];
+      state.profiles = Array.isArray(reply.profiles) ? reply.profiles : [];
+      state.problem = reply.problem === undefined || reply.problem === null ? "" : String(reply.problem);
+    } else {
+      state.hostname = "";
+      state.hasPassword = false;
+      state.directory = "";
+      state.profileId = "";
+      state.directories = [];
+      state.profiles = [];
+      state.problem = "";
+    }
+    renderAll();
+  }
+
+  async function request(message, busyText, onReply) {
+    if (busy) return;
+    resetForget();
+    setBusy(true, busyText);
+    var reply;
+    try {
+      reply = await Pebble.sendMessage("plugin", message);
+    } catch (err) {
+      setBusy(false);
+      setStatus("Could not reach the plugin. Close and reopen these settings.", true);
+      return;
+    }
+    setBusy(false);
+    if (reply && reply.error) {
+      setStatus(String(reply.error), true);
+      return;
+    }
+    onReply(reply || {});
+  }
+
+  function loadStatus() {
+    request({ type: "status" }, "Connecting…", function (reply) {
+      applyStatus(reply);
+    });
+  }
+
+  function pair() {
+    var link = linkEl.value;
+    var password = passwordEl.value;
+    request({ type: "pair", link: link, password: password }, "Connecting…", function (reply) {
+      applyStatus(reply);
+      linkEl.value = "";
+      passwordEl.value = "";
+    });
+  }
+
+  function save() {
+    var directory = directoryEl.value;
+    if (directory === "__other") {
+      directory = customEl.value.trim();
+    }
+    var profileId = profileEl.value;
+    request({ type: "save", directory: directory, profileId: profileId }, "Saving…", function (reply) {
+      if (reply.paired === false) {
+        applyStatus(reply);
+        return;
+      }
+      state.paired = true;
+      if (reply.hostname !== undefined && reply.hostname !== null) state.hostname = String(reply.hostname);
+      if (reply.hasPassword !== undefined) state.hasPassword = !!reply.hasPassword;
+      if (reply.problem !== undefined && reply.problem !== null) state.problem = String(reply.problem);
+      state.directory = reply.directory !== undefined && reply.directory !== null ? String(reply.directory) : directory;
+      state.profileId = reply.profileId !== undefined && reply.profileId !== null ? String(reply.profileId) : profileId;
+      renderAll();
+      setStatus("Saved.", false);
+    });
+  }
+
+  function forget() {
+    if (!state.paired) return;
+    if (!forgetArmed) {
+      forgetArmed = true;
+      forgetEl.textContent = "Tap again to forget";
+      if (forgetTimer !== null) clearTimeout(forgetTimer);
+      forgetTimer = setTimeout(function () {
+        forgetTimer = null;
+        forgetArmed = false;
+        forgetEl.textContent = "Forget this server";
+      }, 4000);
+      return;
+    }
+    resetForget();
+    request({ type: "forget" }, "Connecting…", function (reply) {
+      applyStatus(reply);
+    });
+  }
+
+  function refresh() {
+    loadStatus();
+  }
+
+  function onReady(e) {
+    if (!e || e.target !== "plugin" || ready) return;
+    ready = true;
+    loadStatus();
+  }
+
+  function init() {
+    setButtonsDisabled(true);
+    defaultsEl.hidden = true;
+    connectionEl.open = true;
+    customRowEl.hidden = true;
+    forgetEl.hidden = true;
+    refreshEl.hidden = true;
+    pairEl.textContent = "Pair";
+    passwordEl.placeholder = "Only if your server has one";
+    setStatus("Loading…", false);
+    clearSelect(directoryEl);
+    directoryEl.add(new Option("Choose a directory", ""));
+    directoryEl.add(new Option("Other path…", "__other"));
+    directoryEl.value = "";
+    clearSelect(profileEl);
+    profileEl.add(new Option("Choose a profile", ""));
+    profileEl.value = "";
+    resetForget();
+  }
+
+  saveEl.addEventListener("click", save);
+  pairEl.addEventListener("click", pair);
+  forgetEl.addEventListener("click", forget);
+  refreshEl.addEventListener("click", refresh);
+  directoryEl.addEventListener("change", syncCustom);
+
+  init();
+
+  Pebble.addEventListener("ready", onReady);
+})();
+</script>
+</body>
+</html>
