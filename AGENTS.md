@@ -10,7 +10,7 @@
 |---|---|---|
 | `phone/*.js` | phone plugin runtime | ES modules, bundled by esbuild into `src/plugin/index.js` (generated, git-ignored) |
 | `src/config.html` | phone settings page | one self-contained file, no external resources |
-| `src/pkjs/*.js` | phone, while the watch app is open | CommonJS, bridges the watch and the plugin |
+| `bridge/*.js` | phone (PebbleKit JS), while the watch app is open | CommonJS, bridges the watch and the plugin; converted by esbuild into `src/pkjs/index.js` (generated), because the SDK bundler cannot parse async functions |
 | `src/c/*.c` | watch | C99, Pebble SDK 4.44 |
 | `test/*.test.mjs` | Node | `node --test`; `test/fake-paseo.mjs` is a fake server with real encryption and schemas |
 
@@ -18,6 +18,7 @@
 
 - `npm test`: JS tests
 - `scripts/build.sh`: bundles the plugin and builds `build/pebble-paseo.pbw`
+- `scripts/build.sh --demo`: same with canned replies, for the emulator (which has no phone plugins). Never ship a demo build
 
 ## Rules
 

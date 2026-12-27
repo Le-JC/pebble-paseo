@@ -10,6 +10,8 @@
   ],
   "scripts": {
     "build:plugin": "esbuild phone/main.js --bundle --minify --target=es2020 --define:self=globalThis --inject:phone/no-timers.js --outfile=src/plugin/index.js",
+    "build:bridge": "esbuild bridge/index.js --bundle --target=es2015 --outfile=src/pkjs/index.js",
+    "build:demo": "esbuild scripts/demo.js --bundle --target=es2015 --outfile=src/pkjs/index.js",
     "test": "node --test 'test/*.test.mjs'"
   },
   "devDependencies": {

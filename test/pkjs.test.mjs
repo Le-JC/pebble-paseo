@@ -5,7 +5,7 @@ import vm from "node:vm";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
-const indexUrl = new URL("../src/pkjs/index.js", import.meta.url);
+const indexUrl = new URL("../bridge/index.js", import.meta.url);
 const indexPath = fileURLToPath(indexUrl);
 const loadText = createRequire(indexUrl);
 const text = loadText("./text.js");
