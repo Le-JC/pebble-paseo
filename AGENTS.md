@@ -74,6 +74,8 @@ Phone to watch:
 | 15 | ERROR | `Text`, `Flag`: 1 when the message may already have been sent |
 | 16 | READY (pkjs started, `Req` 0) | |
 
+`bridge/ui.js` turns the cards in a reply (`ui` and `app` code blocks, drawn by Paseo) into plain text before `bridge/text.js` strips Markdown and applies the limits. A card must never fail a reply or show as code.
+
 Limits in UTF-8 bytes, never cutting a character: `Id` 63, `Title` 63, `Sub` 47, error `Text` 200, one whole reply 4000 (then "… More in Paseo."). Dictated text is at most 511 bytes.
 
 ## Settings page messages (`src/config.html` to `phone/main.js`)

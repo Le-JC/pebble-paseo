@@ -30,6 +30,7 @@ Pebble's Quick Launch opens an app, not an action inside it. The app therefore t
 ## Good to know
 
 - If an agent needs an approval, the watch tells you. Approve it in Paseo.
+- Cards in replies are shown as plain text. A button appears as `[its label]`: say it as your answer. Charts and tables become lists; diagrams and file changes say "open in Paseo".
 - Long replies are cut at about 4000 bytes, ending with "More in Paseo".
 - If the connection drops while sending, the app says the message may already have been sent. It never sends a message again by itself.
 

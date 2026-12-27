@@ -23,4 +23,4 @@ Independent open source app (GPL-3.0). Not made by Paseo.
 
 ## Release notes
 
-0.1.0: First release.
+0.1.1: First release.

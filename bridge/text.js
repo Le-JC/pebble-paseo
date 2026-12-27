@@ -1,5 +1,7 @@
 "use strict";
 
+var expandCards = require("./ui.js").expandCards;
+
 function byteLength(text) {
   var bytes = 0;
   for (var ch of String(text)) {
@@ -100,6 +102,7 @@ function formatInline(line) {
 function plain(markdown) {
   var source = markdown === undefined || markdown === null ? "" : String(markdown);
   source = source.replace(/\0/g, "").replace(/\r\n?/g, "\n");
+  source = expandCards(source);
   var lines = source.split("\n");
   var kept = [];
   for (var i = 0; i < lines.length; i += 1) {

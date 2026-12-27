@@ -1,5 +1,5 @@
 // Demo replacement for the phone plugin: canned answers, no network. Built by `scripts/build.sh --demo`.
-// Say (or `pebble transcribe`) "slow", "approval", "fail" or "lost" to see those states.
+// Say (or `pebble transcribe`) "slow", "approval", "cards", "fail" or "lost" to see those states.
 var waits = {};
 var now = Date.now();
 var chats = [
@@ -16,6 +16,8 @@ var REPLY =
   "The backup is slow because it **compresses** every file again.\n\n" +
   "- Last night: 3 h 12 min\n- With incremental mode: about 20 min\n\n" +
   "I can turn on incremental mode and run a test tonight. Do you want me to?";
+var CARDS =
+  "Two backups need a look.\n\n```ui\nCard(\"Backups\", [Table([\"Name\", \"State\"], [[\"Photos\", Badge(\"failed\")], [\"Music\", Badge(\"late\")]]), Button(\"Run both\")])\n```";
 var last = "";
 
 function answer(call) {
@@ -38,6 +40,7 @@ function answer(call) {
     return { id: chat.id, title: chat.title, state: "working", text: "" };
   }
   if (last === "approval") return { id: chat.id, title: chat.title, state: "approval", text: "I need to restart the backup service." };
+  if (last === "cards") return { id: chat.id, title: chat.title, state: "done", text: CARDS };
   if (last === "long") return { id: chat.id, title: chat.title, state: "done", text: new Array(60).join(REPLY + "\n\n") };
   return { id: chat.id, title: chat.title, state: "done", text: REPLY };
 }

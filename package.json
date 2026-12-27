@@ -1,7 +1,7 @@
 {
   "name": "paseo-chat",
   "author": "jc",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Talk to your Paseo coding agents from a Pebble watch.",
   "license": "GPL-3.0-only",
   "private": true,
