@@ -1,0 +1,76 @@
+# AGENTS.md
+
+"Paseo chat" is a Pebble watch app plus its phone plugin, in one `.pbw`. It lets the user talk to agents on one Paseo server from the watch. GPL-3.0.
+
+**Never copy code from `coredevices/pebble-apps`** (it has no licence). Write from the docs: https://developer.repebble.com/llms.txt and Paseo's npm packages.
+
+## Layout
+
+| Path | Runs on | What |
+|---|---|---|
+| `phone/*.js` | phone plugin runtime | ES modules, bundled by esbuild into `src/plugin/index.js` (generated, git-ignored) |
+| `src/config.html` | phone settings page | one self-contained file, no external resources |
+| `src/pkjs/*.js` | phone, while the watch app is open | CommonJS, bridges the watch and the plugin |
+| `src/c/*.c` | watch | C99, Pebble SDK 4.44 |
+| `test/*.test.mjs` | Node | `node --test`; `test/fake-paseo.mjs` is a fake server with real encryption and schemas |
+
+## Commands
+
+- `npm test`: JS tests
+- `scripts/build.sh`: bundles the plugin and builds `build/pebble-paseo.pbw`
+
+## Rules
+
+- No new dependencies.
+- The plugin runtime has NO timers (`setTimeout`, `setInterval`), no DOM and no Node APIs. It starts fresh for each request: keep state in `Pebble.secureStorage` only.
+- Never resend a chat message automatically. An error with `sent: true` means the server may already have it.
+- Never log or return the pairing link, public key or password.
+- UI text: short plain English, sentence case.
+
+## Settings (`phone/settings.js`)
+
+One JSON document in `Pebble.secureStorage`, key `paseo-chat.settings`:
+`{ serverId, daemonPublicKeyB64, routeId?, clientId, password, hostname, directory, profileId }`.
+`directory` is an absolute path on the server; `profileId` is a Paseo agent profile id. Both are `""` when not chosen.
+
+## Plugin actions (called by pkjs with `Pebble.invokeAction`)
+
+Success: `respond.ok({ text: JSON.stringify(result) })`. Failure: `respond.error(code, message)`, code `AUTH_REQUIRED` (not paired, wrong password), `INVALID_ARGS`, or `UNKNOWN`. When the message may already have reached the server, the error message starts with `MAYBE_SENT: `.
+
+| Action | Args | Result |
+|---|---|---|
+| `start_chat` | `message` | `{ id, title }` |
+| `send_message` | `chat_id`, `message` | `{ id }` |
+| `wait_reply` | `chat_id` | `{ id, title, state, text }`; state `done`, `working` (40 s passed), `approval` or `error`; text is the last reply, `""` while working |
+| `list_chats` | none | `{ chats: [{ id, title, place, state, updatedAt }] }`, newest first, at most 30; state `idle`, `working`, `approval` or `error` |
+| `archive_chat` | `chat_id` | `{ id }` |
+
+## Watch messages (AppMessage)
+
+Keys: `Op`, `Req`, `Index`, `Total`, `Flag` (int32); `Id`, `Title`, `Sub`, `Text` (cstring).
+`Req` is a number the watch increases for each request. Replies carry the same `Req`; the watch ignores any other `Req`, and pkjs stops working on older ones.
+
+Watch to phone:
+
+| Op | Name | Fields |
+|---|---|---|
+| 1 | ASK (new chat) | `Text` |
+| 2 | SEND | `Id`, `Text` |
+| 3 | LIST | |
+| 4 | OPEN | `Id` |
+| 5 | ARCHIVE | `Id` |
+| 6 | CANCEL (screen closed) | |
+
+Phone to watch:
+
+| Op | Name | Fields |
+|---|---|---|
+| 10 | CHAT (message accepted, or chat opened) | `Id`, `Title` |
+| 11 | REPLY part | `Index`, `Total`, `Text` (at most 400 bytes) |
+| 12 | STATE | `Flag`: 0 done, 1 working, 2 needs approval, 3 agent error |
+| 13 | ITEM of the list | `Index`, `Total`, `Id`, `Title`, `Sub`, `Flag` (0 idle, 1 working, 2 approval, 3 error); an empty list is one ITEM with `Total` 0 |
+| 14 | DONE (archived) | `Id` |
+| 15 | ERROR | `Text`, `Flag`: 1 when the message may already have been sent |
+| 16 | READY (pkjs started, `Req` 0) | |
+
+Limits in UTF-8 bytes, never cutting a character: `Id` 63, `Title` 63, `Sub` 47, error `Text` 200, one whole reply 4000 (then "… More in Paseo."). Dictated text is at most 511 bytes.

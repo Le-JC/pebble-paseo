@@ -1,0 +1,153 @@
+{
+  "name": "paseo-chat",
+  "author": "jc",
+  "version": "0.1.0",
+  "description": "Talk to your Paseo coding agents from a Pebble watch.",
+  "license": "GPL-3.0-only",
+  "private": true,
+  "keywords": [
+    "pebble-app"
+  ],
+  "scripts": {
+    "build:plugin": "esbuild phone/main.js --bundle --minify --target=es2020 --define:self=globalThis --inject:phone/no-timers.js --outfile=src/plugin/index.js",
+    "test": "node --test 'test/*.test.mjs'"
+  },
+  "devDependencies": {
+    "@getpaseo/protocol": "0.22.4",
+    "@getpaseo/relay": "0.22.4",
+    "esbuild": "0.28.2"
+  },
+  "pebble": {
+    "displayName": "Paseo chat",
+    "uuid": "8081dca7-3226-4f34-aeb2-bd1acfa70ff1",
+    "sdkVersion": "3",
+    "manifestVersion": 2,
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "basalt",
+      "chalk",
+      "diorite",
+      "emery",
+      "flint",
+      "gabbro"
+    ],
+    "watchapp": {
+      "watchface": false
+    },
+    "messageKeys": [
+      "Op",
+      "Req",
+      "Index",
+      "Total",
+      "Flag",
+      "Id",
+      "Title",
+      "Sub",
+      "Text"
+    ],
+    "resources": {
+      "media": []
+    },
+    "configPage": "src/config.html",
+    "usesPermissions": [
+      {
+        "name": "Internet",
+        "parameters": {
+          "domains": [
+            "relay.paseo.sh"
+          ]
+        },
+        "reason": "To reach your Paseo server through its encrypted relay",
+        "required": true
+      }
+    ],
+    "plugin": {
+      "description": "Phone side of the Paseo chat watch app. Its actions are used by the watch app itself, not by voice assistants.",
+      "script": "src/plugin/index.js",
+      "sources": [],
+      "actions": [
+        {
+          "name": "start_chat",
+          "description": "Internal to the Paseo chat watch app. Starts a new Paseo chat with the default directory and profile. Never retry an uncertain start.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              }
+            },
+            "required": [
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "send_message",
+          "description": "Internal to the Paseo chat watch app. Sends a message to an existing Paseo chat. Never retry an uncertain send.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "chat_id": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              }
+            },
+            "required": [
+              "chat_id",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "wait_reply",
+          "description": "Internal to the Paseo chat watch app. Waits up to 40 seconds for a Paseo chat to finish its turn.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "chat_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "chat_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "list_chats",
+          "description": "Internal to the Paseo chat watch app. Lists active Paseo chats, most recent first.",
+          "parameters": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "archive_chat",
+          "description": "Internal to the Paseo chat watch app. Archives one Paseo chat.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "chat_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "chat_id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ]
+    }
+  }
+}
