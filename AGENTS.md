@@ -74,3 +74,16 @@ Phone to watch:
 | 16 | READY (pkjs started, `Req` 0) | |
 
 Limits in UTF-8 bytes, never cutting a character: `Id` 63, `Title` 63, `Sub` 47, error `Text` 200, one whole reply 4000 (then "… More in Paseo."). Dictated text is at most 511 bytes.
+
+## Settings page messages (`src/config.html` to `phone/main.js`)
+
+`Pebble.sendMessage("plugin", message)` resolves with the reply. Every reply is a STATUS, or `{ error }` with a sentence for the user.
+
+STATUS: `{ paired: false }`, or `{ paired: true, hostname, hasPassword, directory, profileId, directories: [{ path, label }], profiles: [{ id, name, detail }] }`. When the server can't be reached, the lists are empty and `problem` holds a sentence for the user.
+
+| Message | Meaning |
+|---|---|
+| `{ type: "status" }` | Read the settings and refresh both lists |
+| `{ type: "pair", link, password }` | Connect with a pairing link. An empty `link` keeps the saved server and changes only the password |
+| `{ type: "save", directory, profileId }` | Save the defaults |
+| `{ type: "forget" }` | Delete all settings on this phone |
