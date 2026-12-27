@@ -1,6 +1,8 @@
 // High-level Paseo actions used by the phone plugin: overview, chat start/send/wait/list/archive.
 import { PaseoError, randomId, withSession } from "./relay.js";
 
+const PARENT = "paseo.parent-agent-id"; // label of a subagent
+
 async function notSent(promise) {
   try {
     return await promise;
@@ -234,7 +236,7 @@ export async function listChats(config) {
       const agent = entry?.agent;
       if (!agent) continue;
       if (agent.archivedAt || agent.background || agent.internal) continue;
-      if (agent.labels?.["paseo.parent-agent-id"]) continue;
+      if (agent.labels?.[PARENT]) continue;
       const updatedAt = laterTimestamp(agent.updatedAt, agent.lastUserMessageAt);
       const parsed = Date.parse(updatedAt);
       items.push({
@@ -258,8 +260,55 @@ export async function listChats(config) {
   });
 }
 
+// The workspace to archive together with a chat, or "" to archive only the chat. Never one that Paseo
+// could delete a folder for (worktrees, managed folders), nor one that something else still uses.
+async function ownWorkspace(call, chatId) {
+  const { agent, project } = await call(
+    { type: "fetch_agent_request", agentId: chatId },
+    "fetch_agent_response",
+  );
+  const id = agent?.workspaceId;
+  const checkout = project?.checkout;
+  if (!id || !checkout || checkout.isPaseoOwnedWorktree) return "";
+  if (checkout.mainRepoRoot && checkout.mainRepoRoot !== checkout.worktreeRoot) return "";
+
+  const { workspace } = await call(
+    { type: "fetch_workspace_request", workspaceId: id },
+    "fetch_workspace_response",
+  );
+  if (!workspace?.projectId || workspace.workspaceKind === "worktree" || workspace.worktreeSlug) return "";
+  if (workspace.scripts?.some((script) => script.lifecycle === "running")) return "";
+
+  const entries = await pages(
+    call,
+    { type: "fetch_agents_request", filter: { workspaceId: id, includeBackground: true } },
+    "fetch_agents_response",
+  );
+  const agents = entries.map((entry) => entry.agent).filter((a) => a.workspaceId === id && !a.archivedAt);
+  // The chat's own subagents, at any depth, go with it. Anything else keeps the workspace open.
+  const family = new Set([chatId]);
+  for (let size = 0; size !== family.size; ) {
+    size = family.size;
+    for (const a of agents) if (family.has(a.labels?.[PARENT])) family.add(a.id);
+  }
+  return agents.every((a) => family.has(a.id)) ? id : "";
+}
+
 export async function archiveChat(config, chatId) {
   return withSession(config, async (call) => {
+    try {
+      const workspaceId = await ownWorkspace(call, chatId);
+      if (workspaceId) {
+        // Archives the chat too, as one step that Paseo can undo.
+        const payload = await call(
+          { type: "archive_workspace_request", workspaceId },
+          "archive_workspace_response",
+        );
+        if (payload.archivedAt && !payload.error) return { id: chatId };
+      }
+    } catch {
+      // Tidying up is optional: the chat itself is archived below, or that reports the problem.
+    }
     await notSent(call({ type: "archive_agent_request", agentId: chatId }, "agent_archived"));
     return { id: chatId };
   });

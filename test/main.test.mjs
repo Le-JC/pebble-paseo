@@ -405,6 +405,10 @@ test("list_chats returns the active chats", async () => {
 test("archive_chat archives the chat", async () => {
   const server = fakePaseo({
     handlers: {
+      fetch_agent_request: () => ({
+        type: "fetch_agent_response",
+        payload: { agent: agent({ id: "a1" }), project: null, error: null },
+      }),
       archive_agent_request: (request) => archiveReply(request.agentId),
     },
   });
@@ -415,9 +419,8 @@ test("archive_chat archives the chat", async () => {
     args: { chat_id: "a1" },
   });
   assert.deepEqual(actionResult(reply), { id: "a1" });
-  assert.equal(server.requests.length, 1);
-  assert.equal(server.requests[0].type, "archive_agent_request");
-  assert.equal(server.requests[0].agentId, "a1");
+  assert.equal(server.requests.at(-1).type, "archive_agent_request");
+  assert.equal(server.requests.at(-1).agentId, "a1");
   assert.equal(server.state.error, undefined);
 });
 

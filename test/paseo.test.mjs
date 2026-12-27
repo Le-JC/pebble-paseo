@@ -559,25 +559,93 @@ test("listChats asks for one page and keeps the 30 newest chats", async () => {
   assert.equal(server.state.connections, 1);
 });
 
-test("archiveChat archives a chat on one connection", async () => {
-  const server = use({
+// A server with one chat, "a1", in workspace "w1".
+function archiving({ checkout = {}, space = {}, others = [], project = {}, extra = {} } = {}) {
+  const a1 = agent({ workspaceId: "w1", cwd: "/work/repo" });
+  return use({
     handlers: {
+      fetch_agent_request: () => ({
+        type: "fetch_agent_response",
+        payload: {
+          agent: a1,
+          project: project && {
+            projectKey: "p",
+            projectName: "Repo",
+            checkout: { cwd: "/work/repo", isGit: true, currentBranch: "main", remoteUrl: null, worktreeRoot: "/work/repo", isPaseoOwnedWorktree: false, mainRepoRoot: null, ...checkout },
+          },
+          error: null,
+        },
+      }),
+      fetch_workspace_request: () => ({
+        type: "fetch_workspace_response",
+        payload: { workspace: workspace({ projectId: "p", workspaceKind: "local_checkout", ...space }), error: null },
+      }),
+      fetch_agents_request: () => agentsReply([a1, ...others.map((o) => agent({ workspaceId: "w1", ...o }))]),
+      archive_workspace_request: (request) => ({
+        type: "archive_workspace_response",
+        payload: { workspaceId: request.workspaceId, archivedAt: "2026-01-05T00:00:00Z", error: null },
+      }),
       archive_agent_request: (request) => archiveReply(request.agentId),
+      ...extra,
     },
   });
-  const result = await archiveChat(server.config, "a1");
+}
+
+const archived = (server) =>
+  server.requests.filter((r) => r.type.startsWith("archive_")).map((r) => r.workspaceId ?? r.agentId);
+
+test("archiveChat archives the workspace with its only chat", async () => {
+  const child = { id: "child", labels: { "paseo.parent-agent-id": "a1" } };
+  const grandchild = { id: "grandchild", labels: { "paseo.parent-agent-id": "child" } };
+  for (const others of [[], [grandchild, child], [{ id: "old", archivedAt: "2026-01-01T00:00:00Z" }], [{ id: "elsewhere", workspaceId: "w2" }]]) {
+    const server = archiving({ others });
+    assert.deepEqual(await archiveChat(server.config, "a1"), { id: "a1" });
+    assert.equal(server.state.error, undefined);
+    assert.deepEqual(archived(server), ["w1"]);
+    assert.equal("force" in server.requests.at(-1), false);
+    assert.equal(server.state.connections, 1);
+    assert.equal(server.state.closed, 1);
+  }
+});
+
+test("archiveChat archives only the chat when the workspace must stay", async () => {
+  const running = { scriptName: "dev", hostname: "h", port: null, lifecycle: "running", health: null };
+  const cases = {
+    "another chat": { others: [{ id: "a2" }] },
+    "another chat's subagent": { others: [{ id: "c", labels: { "paseo.parent-agent-id": "gone" } }] },
+    "Paseo worktree": { checkout: { isPaseoOwnedWorktree: true, mainRepoRoot: "/work/main" } },
+    "other git worktree": { checkout: { mainRepoRoot: "/work/main" } },
+    "worktree kind": { space: { workspaceKind: "worktree" } },
+    "worktree slug": { space: { worktreeSlug: "x" } },
+    "managed folder": { space: { projectId: null } },
+    "no project": { project: null },
+    "running script": { space: { scripts: [running] } },
+  };
+  for (const [name, options] of Object.entries(cases)) {
+    const server = archiving(options);
+    assert.deepEqual(await archiveChat(server.config, "a1"), { id: "a1" }, name);
+    assert.equal(server.state.error, undefined, name);
+    assert.deepEqual(archived(server), ["a1"], name);
+  }
+});
+
+test("archiveChat still archives the chat when Paseo refuses to archive the workspace", async () => {
+  const server = archiving({
+    extra: {
+      archive_workspace_request: () => ({
+        type: "archive_workspace_response",
+        payload: { workspaceId: "w1", archivedAt: null, error: "Blocked" },
+      }),
+    },
+  });
+  assert.deepEqual(await archiveChat(server.config, "a1"), { id: "a1" });
   assert.equal(server.state.error, undefined);
-  assert.deepEqual(result, { id: "a1" });
-  assert.equal(server.requests.length, 1);
-  assert.equal(server.requests[0].type, "archive_agent_request");
-  assert.equal(server.requests[0].agentId, "a1");
-  assert.equal(server.state.connections, 1);
-  assert.equal(server.state.closed, 1);
+  assert.deepEqual(archived(server), ["w1", "a1"]);
 });
 
 test("archiveChat reports a dropped connection as not sent", async () => {
   const server = use({
-    handlers: { archive_agent_request: () => "drop" },
+    handlers: { fetch_agent_request: () => "drop" },
   });
   await assert.rejects(archiveChat(server.config, "a1"), (error) => {
     assert.equal(error.code, "CONNECTION");
