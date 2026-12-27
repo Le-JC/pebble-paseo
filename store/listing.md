@@ -7,7 +7,7 @@
 | Small icon | `store/icon-small.png` |
 | Large icon | `store/icon-large.png` |
 | Screenshots | `store/screenshots/<platform>_*.png` |
-| Source code URL | the public GitHub address (leave empty until it exists) |
+| Source code URL | https://gitlab.com/Le-JC/pebble-paseo |
 
 ## Description
 
