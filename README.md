@@ -18,6 +18,10 @@ This is an independent project. It is not made by Paseo, Core Devices or the aut
 - The current Pebble phone app, with plugin support.
 - A running Paseo server with its relay turned on. The app was written for Paseo 0.22.
 
+### Tested devices
+
+The app is used on a real Pebble Time 2 with an Android phone. The other watches were only checked in the emulator, and iPhone has not been tested yet. Reports from other devices are welcome.
+
 ## Set up
 
 1. Install the app, then open its settings in the Pebble phone app.

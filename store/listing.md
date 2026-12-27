@@ -19,6 +19,8 @@ Assign the app to a Quick Launch button to ask a new question with one long pres
 
 You need your own Paseo server (paseo.sh). In the app's settings on your phone, paste the link from "paseo daemon pair", then choose a default directory and agent profile. The app connects to one server, through Paseo's end-to-end encrypted relay.
 
+Tested on a Pebble Time 2 with an Android phone. Other watches were only checked in the emulator, and iPhone has not been tested yet.
+
 Independent open source app (GPL-3.0). Not made by Paseo.
 
 ## Release notes
