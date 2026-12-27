@@ -313,9 +313,9 @@ test("Op 2 SEND invokes send_message, sends CHAT with empty title and follows th
   h.clean();
 });
 
-test("Op 4 OPEN waits first and sends CHAT with the title from the first result", async () => {
+test("Op 4 OPEN waits first and sends CHAT without a title, so the watch keeps the one from the list", async () => {
   const h = loadIndex({
-    invoke: () => ok({ id: "chat-4", title: "Opened title", state: "approval", text: "" })
+    invoke: () => ok({ id: "chat-4", state: "approval", text: "" })
   });
   h.appmessage({ Op: 4, Req: 4, Id: "chat-4" });
   await waitFor(() => h.sent.length === 3);
@@ -323,7 +323,7 @@ test("Op 4 OPEN waits first and sends CHAT with the title from the first result"
     { plugin: PLUGIN, action: "wait_reply", args: { chat_id: "chat-4" }, timeoutMs: 55000 }
   ]);
   assert.deepEqual(h.sent, [
-    { Op: 10, Req: 4, Id: "chat-4", Title: "Opened title" },
+    { Op: 10, Req: 4, Id: "chat-4", Title: "" },
     { Op: 11, Req: 4, Index: 0, Total: 1, Text: "Paseo is waiting for your approval." },
     { Op: 12, Req: 4, Flag: 2 }
   ]);
@@ -339,12 +339,12 @@ test("reply states map to flags and empty-text fallbacks", async () => {
   ];
   for (const [state, input, expectedText, flag] of cases) {
     const h = loadIndex({
-      invoke: () => ok({ id: "c", title: "C", state, text: input })
+      invoke: () => ok({ id: "c", state, text: input })
     });
     h.appmessage({ Op: 4, Req: 9, Id: "c" });
     await waitFor(() => h.sent.length === 3);
     assert.deepEqual(h.sent, [
-      { Op: 10, Req: 9, Id: "c", Title: "C" },
+      { Op: 10, Req: 9, Id: "c", Title: "" },
       { Op: 11, Req: 9, Index: 0, Total: 1, Text: expectedText },
       { Op: 12, Req: 9, Flag: flag }
     ]);
@@ -421,8 +421,8 @@ test("working then done sends STATE working once, waits 1000 ms and sends STATE 
   const h = loadIndex({
     invoke: () => {
       calls += 1;
-      if (calls <= 2) return ok({ id: "c", title: "Work", state: "working", text: "" });
-      return ok({ id: "c", title: "Work", state: "done", text: "Finished" });
+      if (calls <= 2) return ok({ id: "c", state: "working", text: "" });
+      return ok({ id: "c", state: "done", text: "Finished" });
     }
   });
   h.appmessage({ Op: 4, Req: 1, Id: "c" });
@@ -432,7 +432,7 @@ test("working then done sends STATE working once, waits 1000 ms and sends STATE 
     assert.deepEqual(call, { plugin: PLUGIN, action: "wait_reply", args: { chat_id: "c" }, timeoutMs: 55000 });
   }
   assert.deepEqual(h.sent, [
-    { Op: 10, Req: 1, Id: "c", Title: "Work" },
+    { Op: 10, Req: 1, Id: "c", Title: "" },
     { Op: 12, Req: 1, Flag: 1 },
     { Op: 11, Req: 1, Index: 0, Total: 1, Text: "Finished" },
     { Op: 12, Req: 1, Flag: 0 }
@@ -443,7 +443,7 @@ test("working then done sends STATE working once, waits 1000 ms and sends STATE 
 
 test("follow stops after 60 working rounds with the still working error", async () => {
   const h = loadIndex({
-    invoke: () => ok({ id: "c60", title: "Busy", state: "working", text: "" })
+    invoke: () => ok({ id: "c60", state: "working", text: "" })
   });
   h.appmessage({ Op: 4, Req: 60, Id: "c60" });
   await waitFor(() => h.sent.length === 3, 1000);
@@ -452,7 +452,7 @@ test("follow stops after 60 working rounds with the still working error", async 
     assert.deepEqual(call, { plugin: PLUGIN, action: "wait_reply", args: { chat_id: "c60" }, timeoutMs: 55000 });
   }
   assert.deepEqual(h.sent, [
-    { Op: 10, Req: 60, Id: "c60", Title: "Busy" },
+    { Op: 10, Req: 60, Id: "c60", Title: "" },
     { Op: 12, Req: 60, Flag: 1 },
     { Op: 15, Req: 60, Text: "Still working. Open the chat later to see the reply.", Flag: 0 }
   ]);
@@ -599,7 +599,7 @@ test("a failed wait_reply is retried after 2000 ms", async () => {
     invoke: () => {
       calls += 1;
       if (calls === 1) return fail("UNKNOWN", "Temporary failure");
-      return ok({ id: "c", title: "After retry", state: "done", text: "Recovered" });
+      return ok({ id: "c", state: "done", text: "Recovered" });
     }
   });
   h.appmessage({ Op: 4, Req: 1, Id: "c" });
@@ -607,7 +607,7 @@ test("a failed wait_reply is retried after 2000 ms", async () => {
   assert.equal(h.invokes.length, 2);
   assert.deepEqual(h.delays, [2000]);
   assert.deepEqual(h.sent, [
-    { Op: 10, Req: 1, Id: "c", Title: "After retry" },
+    { Op: 10, Req: 1, Id: "c", Title: "" },
     { Op: 11, Req: 1, Index: 0, Total: 1, Text: "Recovered" },
     { Op: 12, Req: 1, Flag: 0 }
   ]);

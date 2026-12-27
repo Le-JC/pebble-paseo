@@ -90,38 +90,6 @@ export async function startChat(config, message) {
       );
     }
 
-    const workspaces = await activeWorkspaces(call);
-    const matches = workspaces.filter(
-      (workspace) => (workspace.workspaceDirectory || workspace.projectRootPath) === config.directory,
-    );
-    let workspace = null;
-    let latest = -Infinity;
-    for (const candidate of matches) {
-      const parsed = Date.parse(candidate.activityAt ?? "");
-      const time = Number.isNaN(parsed) ? -Infinity : parsed;
-      if (!workspace || time > latest) {
-        workspace = candidate;
-        latest = time;
-      }
-    }
-
-    if (!workspace) {
-      const created = await notSent(
-        call(
-          {
-            type: "workspace.create.request",
-            idempotencyKey: randomId(),
-            source: { kind: "directory", path: config.directory },
-          },
-          "workspace.create.response",
-        ),
-      );
-      if (!created.workspace) {
-        throw new PaseoError("RPC", created.error || "Paseo could not open the default directory.");
-      }
-      workspace = created.workspace;
-    }
-
     const agentConfig = { provider: profile.provider, cwd: config.directory };
     for (const key of ["model", "modeId", "thinkingOptionId", "systemPrompt"]) {
       if (profile[key] !== undefined && profile[key] !== null) {
@@ -133,16 +101,15 @@ export async function startChat(config, message) {
       agentConfig.providerOptions = providerOptions;
     }
 
+    // Like a new chat in Paseo: its own workspace, which Paseo then names from the first message.
     const payload = await call(
       {
-        type: "agent.create.request",
+        type: "workspace.create.request",
         idempotencyKey: randomId(),
-        workspaceId: workspace.id,
-        config: agentConfig,
-        initialPrompt: message,
-        labels: {},
+        source: { kind: "directory", path: config.directory },
+        agent: { config: agentConfig, initialPrompt: message, labels: {} },
       },
-      "agent.create.response",
+      "workspace.create.response",
     );
     if (!payload.agent) {
       throw new PaseoError("RPC", payload.error || "Paseo did not start the chat.");
@@ -181,14 +148,13 @@ export async function waitReply(config, chatId) {
       ),
     );
     const state = WAIT_STATES[payload.status];
-    const title = payload.final?.title || "Chat";
     const text =
       state === "working"
         ? ""
         : state === "error"
           ? payload.error || payload.lastMessage || ""
           : payload.lastMessage || "";
-    return { id: chatId, title, state, text };
+    return { id: chatId, state, text };
   });
 }
 
@@ -218,6 +184,37 @@ function chatState(agent) {
   return "idle";
 }
 
+// The name Paseo shows for a chat is its workspace's name. "" when nobody named the workspace: Paseo
+// then falls back to the branch or folder, which says nothing about the chat.
+function workspaceName(agent, project) {
+  const name = project?.workspaceName?.trim() ?? "";
+  const checkout = project?.checkout;
+  const unnamed = [
+    "main",
+    "master",
+    project?.projectName,
+    checkout?.currentBranch,
+    placeFromCwd(checkout?.cwd),
+    placeFromCwd(agent.cwd),
+  ];
+  return unnamed.includes(name) ? "" : name;
+}
+
+// When chats share a workspace, its name belongs to the oldest one; the others keep their own title.
+function chatTitles(items) {
+  const oldest = new Map();
+  for (const { agent } of items) {
+    const current = oldest.get(agent.workspaceId);
+    if (!current || Date.parse(agent.createdAt) < Date.parse(current.createdAt)) {
+      oldest.set(agent.workspaceId, agent);
+    }
+  }
+  return ({ agent, project }) => {
+    const named = !agent.workspaceId || oldest.get(agent.workspaceId) === agent;
+    return (named && workspaceName(agent, project)) || agent.title || "Untitled chat";
+  };
+}
+
 export async function listChats(config) {
   return withSession(config, async (call) => {
     const payload = await notSent(
@@ -242,15 +239,17 @@ export async function listChats(config) {
       const parsed = Date.parse(updatedAt);
       items.push({
         agent,
+        project: entry.project,
         updatedAt,
         time: Number.isNaN(parsed) ? -Infinity : parsed,
       });
     }
     items.sort((a, b) => b.time - a.time);
+    const titleOf = chatTitles(items);
     return {
-      chats: items.slice(0, 30).map(({ agent, updatedAt }) => ({
+      chats: items.slice(0, 30).map(({ agent, project, updatedAt }) => ({
         id: agent.id,
-        title: agent.title || "Untitled chat",
+        title: titleOf({ agent, project }),
         place: placeFromCwd(agent.cwd),
         state: chatState(agent),
         updatedAt,

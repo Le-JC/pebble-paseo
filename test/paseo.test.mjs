@@ -99,14 +99,9 @@ const agentsReply = (list) => ({
   },
 });
 
-const agentCreateReply = (agentValue, error = null) => ({
-  type: "agent.create.response",
-  payload: { agent: agentValue, error },
-});
-
-const workspaceCreateReply = (workspaceValue, error = null) => ({
+const createReply = (agentValue, error = null) => ({
   type: "workspace.create.response",
-  payload: { workspace: workspaceValue, setupTerminalId: null, error },
+  payload: { workspace: workspace(), agent: agentValue, setupTerminalId: null, error },
 });
 
 const sendReply = (agentId, accepted, error = null) => ({
@@ -228,100 +223,40 @@ test("overview allows a daemon config without agent profiles", async () => {
   assert.deepEqual(result, { hostname: "test-host", profiles: [], directories: [] });
 });
 
-test("startChat reuses the most recent active workspace for the directory", async () => {
+test("startChat gives each chat its own workspace, named by Paseo from the message", async () => {
   const profile = { id: "p1", name: "Default", provider: "codex", model: "gpt-5" };
-  const handlers = {
-    get_daemon_config_request: () => daemonConfig([profile]),
-    fetch_workspaces_request: () =>
-      workspaces([
-        workspace({
-          id: "w_old",
-          workspaceDirectory: "/work/repo",
-          projectRootPath: "/work/repo",
-          activityAt: "2026-01-01T00:00:00Z",
-        }),
-        workspace({
-          id: "w_project",
-          workspaceDirectory: undefined,
-          projectRootPath: "/work/repo",
-          activityAt: "2026-03-01T00:00:00Z",
-        }),
-        workspace({
-          id: "w_missing",
-          workspaceDirectory: "/work/repo",
-          projectRootPath: "/work/repo",
-          activityAt: null,
-        }),
-        workspace({
-          id: "w_other",
-          workspaceDirectory: "/elsewhere",
-          projectRootPath: "/elsewhere",
-          activityAt: "2026-09-01T00:00:00Z",
-        }),
-        workspace({
-          id: "w_archived",
-          workspaceDirectory: "/work/repo",
-          projectRootPath: "/work/repo",
-          activityAt: "2026-10-01T00:00:00Z",
-          archivingAt: "2026-10-02T00:00:00Z",
-        }),
-      ]),
-    "agent.create.request": () => agentCreateReply(agent({ id: "a_new", title: "New work" })),
-  };
-  const server = use({ handlers });
+  const server = use({
+    handlers: {
+      get_daemon_config_request: () => daemonConfig([profile]),
+      "workspace.create.request": () => createReply(agent({ id: "a_new", title: "hello" })),
+    },
+  });
   const result = await startChat(settings(server), "hello");
   assert.equal(server.state.error, undefined);
-  assert.deepEqual(result, { id: "a_new", title: "New work" });
+  assert.deepEqual(result, { id: "a_new", title: "hello" });
   assert.deepEqual(
     server.requests.map((request) => request.type),
-    ["get_daemon_config_request", "fetch_workspaces_request", "agent.create.request"],
+    ["get_daemon_config_request", "workspace.create.request"],
   );
-  const create = server.requests[2];
-  assert.equal(create.workspaceId, "w_project");
-  assert.equal(create.initialPrompt, "hello");
-  assert.deepEqual(create.labels, {});
-  assert.deepEqual(create.config, { provider: "codex", cwd: "/work/repo", model: "gpt-5" });
-  assert.equal(typeof create.idempotencyKey, "string");
+  const create = server.requests[1];
+  assert.deepEqual(create.source, { kind: "directory", path: "/work/repo" });
+  assert.equal("title" in create, false);
+  assert.equal(create.agent.initialPrompt, "hello");
+  assert.deepEqual(create.agent.labels, {});
+  assert.deepEqual(create.agent.config, { provider: "codex", cwd: "/work/repo", model: "gpt-5" });
   assert.ok(create.idempotencyKey.length > 0);
   assert.equal(server.state.connections, 1);
   assert.equal(server.state.closed, 1);
 });
 
-test("startChat creates a workspace when no active one matches", async () => {
-  const profile = { id: "p1", name: "Default", provider: "codex" };
-  const handlers = {
-    get_daemon_config_request: () => daemonConfig([profile]),
-    fetch_workspaces_request: () =>
-      workspaces([
-        workspace({ id: "w_other", workspaceDirectory: "/elsewhere", projectRootPath: "/elsewhere" }),
-      ]),
-    "workspace.create.request": () =>
-      workspaceCreateReply(
-        workspace({ id: "w_created", workspaceDirectory: "/work/repo", projectRootPath: "/work/repo" }),
-      ),
-    "agent.create.request": () => agentCreateReply(agent({ id: "a1", title: null })),
-  };
-  const server = use({ handlers });
-  const result = await startChat(settings(server), "start here");
-  assert.equal(server.state.error, undefined);
-  assert.deepEqual(result, { id: "a1", title: "New chat" });
-  assert.deepEqual(
-    server.requests.map((request) => request.type),
-    [
-      "get_daemon_config_request",
-      "fetch_workspaces_request",
-      "workspace.create.request",
-      "agent.create.request",
-    ],
-  );
-  const created = server.requests[2];
-  assert.deepEqual(created.source, { kind: "directory", path: "/work/repo" });
-  assert.equal(typeof created.idempotencyKey, "string");
-  assert.ok(created.idempotencyKey.length > 0);
-  const create = server.requests[3];
-  assert.equal(create.workspaceId, "w_created");
-  assert.deepEqual(create.config, { provider: "codex", cwd: "/work/repo" });
-  assert.equal(server.state.connections, 1);
+test("startChat reports why Paseo did not start the chat", async () => {
+  const server = use({
+    handlers: {
+      get_daemon_config_request: () => daemonConfig([{ id: "p1", name: "Default", provider: "codex" }]),
+      "workspace.create.request": () => createReply(undefined, "Directory not found: /work/repo"),
+    },
+  });
+  await assert.rejects(startChat(settings(server), "hello"), { code: "RPC", message: "Directory not found: /work/repo" });
 });
 
 test("startChat sends every set profile field and omits unset ones", async () => {
@@ -338,13 +273,12 @@ test("startChat sends every set profile field and omits unset ones", async () =>
   };
   const handlers = {
     get_daemon_config_request: () => daemonConfig([profile]),
-    fetch_workspaces_request: () => workspaces([workspace({ id: "w1" })]),
-    "agent.create.request": () => agentCreateReply(agent({ id: "a1", title: "Chat" })),
+    "workspace.create.request": () => createReply(agent({ id: "a1", title: "Chat" })),
   };
   const server = use({ handlers });
   await startChat(settings(server), "hi");
   assert.equal(server.state.error, undefined);
-  const config = server.requests[2].config;
+  const config = server.requests[1].agent.config;
   assert.deepEqual(config, {
     provider: "codex",
     cwd: "/work/repo",
@@ -361,13 +295,12 @@ test("startChat omits unset profile fields and falls back to featureValues", asy
   const profile = { id: "p1", name: "Minimal", provider: "claude", featureValues: { legacy: true } };
   const handlers = {
     get_daemon_config_request: () => daemonConfig([profile]),
-    fetch_workspaces_request: () => workspaces([workspace({ id: "w1" })]),
-    "agent.create.request": () => agentCreateReply(agent({ id: "a1", title: "Chat" })),
+    "workspace.create.request": () => createReply(agent({ id: "a1", title: "Chat" })),
   };
   const server = use({ handlers });
   await startChat(settings(server), "hi");
   assert.equal(server.state.error, undefined);
-  const config = server.requests[2].config;
+  const config = server.requests[1].agent.config;
   assert.deepEqual(config, {
     provider: "claude",
     cwd: "/work/repo",
@@ -411,12 +344,11 @@ test("startChat reports a missing default profile", async () => {
   assert.equal(server.state.closed, 1);
 });
 
-test("startChat marks a connection lost during agent.create as possibly sent", async () => {
+test("startChat marks a connection lost while starting as possibly sent", async () => {
   const handlers = {
     get_daemon_config_request: () =>
       daemonConfig([{ id: "p1", name: "Default", provider: "codex" }]),
-    fetch_workspaces_request: () => workspaces([workspace({ id: "w1" })]),
-    "agent.create.request": () => "drop",
+    "workspace.create.request": () => "drop",
   };
   const server = use({ handlers });
   await assert.rejects(startChat(settings(server), "hello"), (error) => {
@@ -425,27 +357,6 @@ test("startChat marks a connection lost during agent.create as possibly sent", a
     return true;
   });
   assert.equal(server.state.error, undefined);
-  assert.equal(server.state.closed, 1);
-});
-
-test("startChat marks a connection lost during workspace.create as not sent", async () => {
-  const handlers = {
-    get_daemon_config_request: () =>
-      daemonConfig([{ id: "p1", name: "Default", provider: "codex" }]),
-    fetch_workspaces_request: () => workspaces([]),
-    "workspace.create.request": () => "drop",
-  };
-  const server = use({ handlers });
-  await assert.rejects(startChat(settings(server), "hello"), (error) => {
-    assert.equal(error.code, "CONNECTION");
-    assert.equal(error.sent, false);
-    return true;
-  });
-  assert.equal(server.state.error, undefined);
-  assert.deepEqual(
-    server.requests.map((request) => request.type),
-    ["get_daemon_config_request", "fetch_workspaces_request", "workspace.create.request"],
-  );
   assert.equal(server.state.closed, 1);
 });
 
@@ -495,27 +406,27 @@ test("waitReply maps every finish status to a watch state", async () => {
     {
       status: "idle",
       payload: { final: agent({ title: "My chat" }), error: null, lastMessage: "Finished" },
-      expected: { id: "chat1", title: "My chat", state: "done", text: "Finished" },
+      expected: { id: "chat1", state: "done", text: "Finished" },
     },
     {
       status: "timeout",
       payload: { final: null, error: null, lastMessage: "Partial" },
-      expected: { id: "chat1", title: "Chat", state: "working", text: "" },
+      expected: { id: "chat1", state: "working", text: "" },
     },
     {
       status: "permission",
       payload: { final: agent({ title: "Needs ok" }), error: null, lastMessage: "May I?" },
-      expected: { id: "chat1", title: "Needs ok", state: "approval", text: "May I?" },
+      expected: { id: "chat1", state: "approval", text: "May I?" },
     },
     {
       status: "error",
       payload: { final: agent({ title: "Oops" }), error: "Agent failed", lastMessage: "Partial" },
-      expected: { id: "chat1", title: "Oops", state: "error", text: "Agent failed" },
+      expected: { id: "chat1", state: "error", text: "Agent failed" },
     },
     {
       status: "error",
       payload: { final: null, error: null, lastMessage: "Old reply" },
-      expected: { id: "chat1", title: "Chat", state: "error", text: "Old reply" },
+      expected: { id: "chat1", state: "error", text: "Old reply" },
     },
   ];
   for (const entry of cases) {
@@ -674,4 +585,47 @@ test("archiveChat reports a dropped connection as not sent", async () => {
     return true;
   });
   assert.equal(server.state.error, undefined);
+});
+
+test("listChats uses the names shown in Paseo", async () => {
+  const chat = (id, title, name, extra = {}, checkout = {}) => ({
+    agent: agent({ id, title, workspaceId: "w_" + id, cwd: "/work/repo", ...extra }),
+    project: name === null ? null : {
+      projectKey: "p",
+      projectName: "Repo",
+      workspaceName: name,
+      checkout: { cwd: "/work/repo", isGit: true, currentBranch: "feature-x", remoteUrl: null, isPaseoOwnedWorktree: false, ...checkout },
+    },
+  });
+  const entries = [
+    chat("named", "/jc-build I want to build a", "Build Pebble watch app"),
+    chat("folder", "First words", "repo"),
+    chat("branch", "On a branch", "feature-x"),
+    chat("main", "On main", "main"),
+    chat("none", "No project", null),
+    chat("second", "Second question", "Shared work", { workspaceId: "w_shared", createdAt: "2026-01-02T00:00:00Z" }),
+    chat("first", "First question", "Shared work", { workspaceId: "w_shared", createdAt: "2026-01-01T00:00:00Z" }),
+    chat("empty", null, "repo"),
+  ];
+  const server = use({
+    handlers: {
+      fetch_agents_request: () => {
+        const reply = agentsReply([]);
+        reply.payload.entries = entries;
+        return reply;
+      },
+    },
+  });
+  const { chats } = await listChats(server.config);
+  assert.equal(server.state.error, undefined);
+  assert.deepEqual(Object.fromEntries(chats.map((c) => [c.id, c.title])), {
+    named: "Build Pebble watch app",
+    folder: "First words",
+    branch: "On a branch",
+    main: "On main",
+    none: "No project",
+    second: "Second question",
+    first: "Shared work",
+    empty: "Untitled chat",
+  });
 });

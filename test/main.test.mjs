@@ -234,14 +234,9 @@ const agentsReply = (list) => ({
   },
 });
 
-const agentCreateReply = (agentValue, error = null) => ({
-  type: "agent.create.response",
-  payload: { agent: agentValue, error },
-});
-
-const workspaceCreateReply = (workspaceValue, error = null) => ({
+const startReply = (agentValue) => ({
   type: "workspace.create.response",
-  payload: { workspace: workspaceValue, setupTerminalId: null, error },
+  payload: { workspace: workspace(), agent: agentValue, setupTerminalId: null, error: null },
 });
 
 const sendReply = (agentId, accepted, error = null) => ({
@@ -324,7 +319,7 @@ test("plugin bundle runs with only the allowed globals and no timers", () => {
 test("start_chat starts a chat with the trimmed message", async () => {
   const server = fakePaseo({
     handlers: overviewHandlers({
-      "agent.create.request": () => agentCreateReply(agent({ id: "a_new", title: "New work" })),
+      "workspace.create.request": () => startReply(agent({ id: "a_new", title: "New work" })),
     }),
   });
   const plugin = createPlugin({ settings: savedSettings(server) });
@@ -334,8 +329,8 @@ test("start_chat starts a chat with the trimmed message", async () => {
     args: { message: "  hello there  " },
   });
   assert.deepEqual(actionResult(reply), { id: "a_new", title: "New work" });
-  const create = server.requests.find((request) => request.type === "agent.create.request");
-  assert.equal(create.initialPrompt, "hello there");
+  const create = server.requests.find((request) => request.type === "workspace.create.request");
+  assert.equal(create.agent.initialPrompt, "hello there");
   assert.equal(server.state.error, undefined);
   assert.equal(server.state.connections, 1);
   assert.equal(server.state.closed, 1);
@@ -379,7 +374,6 @@ test("wait_reply returns the chat state and text", async () => {
   });
   assert.deepEqual(actionResult(reply), {
     id: "a1",
-    title: "My chat",
     state: "done",
     text: "Finished",
   });
@@ -510,10 +504,10 @@ test("action maps AUTH, SETUP, RPC and unexpected errors", async () => {
   }
 });
 
-test("start_chat reports MAYBE_SENT when the connection drops after agent.create", async () => {
+test("start_chat reports MAYBE_SENT when the connection drops while starting the chat", async () => {
   const server = fakePaseo({
     handlers: overviewHandlers({
-      "agent.create.request": () => "drop",
+      "workspace.create.request": () => "drop",
     }),
   });
   const plugin = createPlugin({ settings: savedSettings(server) });
@@ -524,25 +518,6 @@ test("start_chat reports MAYBE_SENT when the connection drops after agent.create
   });
   actionError(reply, "UNKNOWN", MAYBE_SENT);
   assert.equal(server.state.error, undefined);
-});
-
-test("starting a chat creates a workspace when none matches", async () => {
-  const server = fakePaseo({
-    handlers: overviewHandlers({
-      fetch_workspaces_request: () => workspaces([]),
-      "workspace.create.request": () =>
-        workspaceCreateReply(workspace({ id: "w_created" })),
-      "agent.create.request": () => agentCreateReply(agent({ id: "a1", title: "Chat" })),
-    }),
-  });
-  const plugin = createPlugin({ settings: savedSettings(server) });
-  plugin.useServer(server);
-  const reply = await plugin.action({
-    action: "start_chat",
-    args: { message: "start" },
-  });
-  assert.deepEqual(actionResult(reply), { id: "a1", title: "Chat" });
-  assert.ok(server.requests.some((request) => request.type === "workspace.create.request"));
 });
 
 test("pair with a first link saves settings and replies with status in one connection", async () => {

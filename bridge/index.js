@@ -206,7 +206,7 @@ async function follow(req, chatId, opening) {
         Op: 10,
         Req: req,
         Id: chatId,
-        Title: clip(str(result && result.title), 63)
+        Title: "" // the watch keeps the name it has from the list
       });
       if (!opened) return;
     }

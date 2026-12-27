@@ -42,8 +42,8 @@ Success: `respond.ok({ text: JSON.stringify(result) })`. Failure: `respond.error
 |---|---|---|
 | `start_chat` | `message` | `{ id, title }` |
 | `send_message` | `chat_id`, `message` | `{ id }` |
-| `wait_reply` | `chat_id` | `{ id, title, state, text }`; state `done`, `working` (40 s passed), `approval` or `error`; text is the last reply, `""` while working |
-| `list_chats` | none | `{ chats: [{ id, title, place, state, updatedAt }] }`, newest first, at most 30; state `idle`, `working`, `approval` or `error` |
+| `wait_reply` | `chat_id` | `{ id, state, text }`; state `done`, `working` (40 s passed), `approval` or `error`; text is the last reply, `""` while working |
+| `list_chats` | none | `{ chats: [{ id, title, place, state, updatedAt }] }`, newest first, at most 30; `title` is the workspace name shown in Paseo, or the agent title when the workspace has no name; state `idle`, `working`, `approval` or `error` |
 | `archive_chat` | `chat_id` | `{ id }` |
 
 ## Watch messages (AppMessage)
