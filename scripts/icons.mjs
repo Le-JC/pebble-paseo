@@ -1,4 +1,4 @@
-// Draws the app icons (a speech bubble with three dots) without any image library.
+// Draws the app icons without any image library.
 import { deflateSync, crc32 } from "node:zlib";
 import { mkdirSync, writeFileSync } from "node:fs";
 
@@ -51,12 +51,31 @@ writeFileSync("resources/images/menu_icon.png", png(25, (x, y) => {
   return [0, 0, 0, on ? 255 : 0];
 }));
 
-// Store icons: white bubble on cobalt blue.
-const blue = [0, 85, 170];
+// Store icons, in the classic Pebble style: flat colour, white shape, thick black outline, cut corners.
+// Polygons on a 16 x 16 grid, drawn in order. 80 and 144 are both multiples of 16, so straight edges on
+// whole numbers stay sharp at both sizes; every other edge is at 45 degrees.
+const black = [0, 0, 0];
+const white = [255, 255, 255];
+const violet = [170, 150, 255];
+const shapes = [
+  [black, [[3.4, 2], [12.6, 2], [14, 3.4], [14, 9.6], [12.6, 11], [8, 11], [4.4, 14.6], [4, 14.6], [4, 11], [3.4, 11], [2, 9.6], [2, 3.4]]],
+  [white, [[3.8, 3], [12.2, 3], [13, 3.8], [13, 9.2], [12.2, 10], [7.6, 10], [5, 12.6], [5, 10], [3.8, 10], [3, 9.2], [3, 3.8]]],
+  [black, [[4.3, 4], [5.7, 4], [8.2, 6.5], [5.7, 9], [4.3, 9], [6.8, 6.5]]], // >
+  [black, [[9, 8], [12, 8], [12, 9], [9, 9]]], // _
+];
+const inPolygon = (points, x, y) => points.reduce((inside, [ax, ay], i) => {
+  const [bx, by] = points[(i || points.length) - 1];
+  return (ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !inside : inside;
+}, false);
+const colourAt = (x, y) => shapes.reduce((colour, [fill, points]) => (inPolygon(points, x, y) ? fill : colour), violet);
+
 for (const [name, size] of [["icon-small", 80], ["icon-large", 144]]) {
-  const zoom = (f) => (u, v) => f((u - 0.5) / 0.68 + 0.5, (v - 0.5) / 0.68 + 0.5);
+  const n = 10; // samples per pixel side, for smooth edges
   writeFileSync(`store/${name}.png`, png(size, (x, y) => {
-    const white = coverage(size, x, y, zoom((u, v) => inBubble(u, v) && !inDots(u, v)));
-    return [...blue.map((c) => Math.round(c + (255 - c) * white)), 255];
+    const sum = [0, 0, 0];
+    for (let i = 0; i < n; i += 1) for (let j = 0; j < n; j += 1) {
+      colourAt(((x + (i + 0.5) / n) * 16) / size, ((y + (j + 0.5) / n) * 16) / size).forEach((c, k) => { sum[k] += c; });
+    }
+    return [...sum.map((c) => Math.round(c / (n * n))), 255];
   }));
 }
