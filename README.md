@@ -24,7 +24,7 @@ The app is used on a real Pebble Time 2 with an Android phone. The other watches
 
 ## Set up
 
-1. Install the app, then open its settings in the Pebble phone app.
+1. Install [Paseo chat from the Pebble appstore](https://apps.repebble.com/e31b4804704e4eda913232d7), then open its settings in the Pebble phone app.
 2. On the computer that runs Paseo, run `paseo daemon pair`. Copy the pairing link into **Pairing link**. If your server has a password, enter it too, then tap **Pair**.
 3. Under **Defaults**, choose a directory and an agent profile, then tap **Save**.
 4. For the shortcut: on the watch, open the Quick Launch settings and assign **Paseo chat** to a button. Holding that button on the watchface starts a new chat.

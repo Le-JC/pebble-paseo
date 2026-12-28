@@ -1,5 +1,7 @@
 # Store listing
 
+Published at https://apps.repebble.com/e31b4804704e4eda913232d7
+
 | Field | Value |
 |---|---|
 | App name | Paseo chat |
