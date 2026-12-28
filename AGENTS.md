@@ -20,6 +20,12 @@
 - `scripts/build.sh`: bundles the plugin and builds `build/pebble-paseo.pbw`
 - `scripts/build.sh --demo`: same with canned replies, for the emulator (which has no phone plugins). Never ship a demo build
 
+## Releases
+
+Every push to `main` runs `.github/workflows/publish.yml` on GitHub: tests and build. When the version in `package.json` is not in the Pebble appstore yet, the run then waits for the owner's approval (GitHub environment `appstore`) and releases it live. The appstore has no review of its own. Never remove the approval.
+
+To release: raise the version in `package.json` and `package-lock.json`, and add a line `x.y.z: notes for users` at the top of the release notes in `store/listing.md`. A version can't be used twice. Keep the workflow's file name and branch: the appstore only accepts those.
+
 ## Rules
 
 - No new dependencies.

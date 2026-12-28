@@ -1,0 +1,97 @@
+# Tests and builds every push to main. When package.json has a version that the Pebble appstore does not
+# have yet, the build is also released there, live, once the owner approves it on GitHub.
+name: Publish
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+
+jobs:
+  build:
+    # Other forges can also read this folder; only GitHub may release.
+    if: github.server_url == 'https://github.com' && github.repository == 'Le-JC/pebble-paseo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read # to read the approval rule
+    outputs:
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: npm ci
+      - run: npm test
+      - name: Compare the version with the appstore
+        id: check
+        run: node scripts/release.mjs release >> "$GITHUB_OUTPUT"
+      - name: Refuse to release without an approval rule
+        if: steps.check.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/environments/appstore" \
+            | jq -e 'any(.protection_rules[]; .type == "required_reviewers")' \
+            || { echo "::error::Add a required reviewer to the appstore environment in the repository settings"; exit 1; }
+      - name: Install the Pebble SDK
+        run: |
+          uv tool install --python 3.13 pebble-tool==5.5.1
+          pebble sdk install 4.44
+      - run: scripts/build.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            build/pebble-paseo.pbw
+            release/
+          if-no-files-found: error
+
+  # Waits for the owner's approval, set in the repository settings under Environments. A job of its own,
+  # because an environment changes the sign-in token that the appstore checks.
+  approve:
+    needs: build
+    if: needs.build.outputs.release == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    environment: appstore
+    steps:
+      - run: echo "Approved"
+
+  # No checkout and no dependencies here: this job can sign in to the appstore.
+  publish:
+    needs: approve
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+      - name: Release to the Pebble appstore
+        env:
+          STORE: https://appstore-api.repebble.com
+          APP_ID: e31b4804704e4eda913232d7
+        run: |
+          TOKEN=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$STORE" | jq -er .value)
+          echo "::add-mask::$TOKEN"
+          curl -sS --fail-with-body -H "Authorization: Bearer $TOKEN" \
+            --form-string "version=$(cat release/version.txt)" \
+            --form-string "releaseNotes=$(cat release/notes.txt)" \
+            --form-string isPublished=true \
+            -F "pbwFile=@build/pebble-paseo.pbw" \
+            "$STORE/api/dashboard/apps/$APP_ID/releases"

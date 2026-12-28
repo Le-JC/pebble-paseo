@@ -4,3 +4,4 @@ build/
 src/plugin/index.js
 src/pkjs/index.js
 screenshots/tmp/
+release/
