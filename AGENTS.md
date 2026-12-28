@@ -18,6 +18,7 @@
 
 - `npm test`: JS tests
 - `scripts/build.sh`: bundles the plugin and builds `build/pebble-paseo.pbw`
+- `scripts/build.sh --test`: builds `build/paseo-chat-test.pbw`, a separate app ("Paseo test", its own id and settings) that installs next to the published one
 - `scripts/build.sh --demo`: same with canned replies, for the emulator (which has no phone plugins). Never ship a demo build
 
 ## Releases
@@ -32,6 +33,7 @@ To release: raise the version in `package.json` and `package-lock.json`, and add
 - The plugin runtime has NO timers (`setTimeout`, `setInterval`), no DOM and no Node APIs. It starts fresh for each request: keep state in `Pebble.secureStorage` only.
 - Never resend a chat message automatically. An error with `sent: true` means the server may already have it.
 - Never log or return the pairing link, public key or password.
+- Watch colors come from `src/c/theme.c`, which follows the watch's dark mode setting; never hard-code a background or text color. It calls firmware functions that SDK 4.44 lacks through the firmware's function table, only on firmware 4.45 or later. The emulator shipped with the SDK has no dark mode: test with the `qemu_<platform>` images of a PebbleOS release.
 - UI text: short plain English, sentence case.
 
 ## Settings (`phone/settings.js`)

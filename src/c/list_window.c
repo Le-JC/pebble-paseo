@@ -10,6 +10,7 @@
 #include "chat_window.h"
 #include "comm.h"
 #include "message_window.h"
+#include "theme.h"
 
 #define MAX_ITEMS 30
 #define ROW_HEIGHT_RECT 52
@@ -408,7 +409,7 @@ static int16_t prv_cell_height(MenuLayer *menu_layer, MenuIndex *cell_index, voi
 static void prv_draw_message(GContext *ctx, const Layer *cell_layer, const ListWindow *data) {
   GRect bounds = layer_get_bounds(cell_layer);
   bool highlighted = menu_cell_layer_is_highlighted(cell_layer);
-  graphics_context_set_text_color(ctx, highlighted ? GColorWhite : GColorBlack);
+  graphics_context_set_text_color(ctx, highlighted ? theme_highlight_text() : theme_text());
 
   const char *text = "";
   switch (data->state) {
@@ -450,7 +451,7 @@ static void prv_draw_message(GContext *ctx, const Layer *cell_layer, const ListW
 static void prv_draw_chat(GContext *ctx, const Layer *cell_layer, const ChatItem *item) {
   GRect bounds = layer_get_bounds(cell_layer);
   bool highlighted = menu_cell_layer_is_highlighted(cell_layer);
-  graphics_context_set_text_color(ctx, highlighted ? GColorWhite : GColorBlack);
+  graphics_context_set_text_color(ctx, highlighted ? theme_highlight_text() : theme_text());
 
   int16_t inset = SIDE_INSET;
 #if defined(PBL_ROUND)
@@ -562,11 +563,19 @@ static MenuLayerCallbacks s_menu_callbacks = {
     .select_long_click = prv_select_long_click,
 };
 
+static void prv_apply_theme(Window *window) {
+  ListWindow *data = window_get_user_data(window);
+  if (data && data->menu_layer) {
+    theme_style_menu(data->menu_layer);
+  }
+}
+
 static void prv_appear(Window *window) {
   ListWindow *data = window_get_user_data(window);
   if (!data) {
     return;
   }
+  theme_follow(window, prv_apply_theme);
   s_active = data;
   comm_set_handler(prv_on_message);
   if (data->archiving) {
@@ -642,10 +651,6 @@ void list_window_push(void) {
   }
 
   menu_layer_set_callbacks(data->menu_layer, data, s_menu_callbacks);
-  menu_layer_set_normal_colors(data->menu_layer, GColorWhite, GColorBlack);
-  PBL_IF_COLOR_ELSE(
-      menu_layer_set_highlight_colors(data->menu_layer, GColorCobaltBlue, GColorWhite),
-      (void)0);
   PBL_IF_ROUND_ELSE(menu_layer_set_center_focused(data->menu_layer, true), (void)0);
   menu_layer_set_click_config_onto_window(data->menu_layer, data->window);
   layer_add_child(root, menu_layer_get_layer(data->menu_layer));

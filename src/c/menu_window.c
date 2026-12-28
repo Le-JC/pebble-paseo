@@ -5,6 +5,7 @@
 
 #include "chat_window.h"
 #include "list_window.h"
+#include "theme.h"
 #include "voice.h"
 
 typedef struct {
@@ -74,6 +75,17 @@ static MenuLayerCallbacks s_menu_callbacks = {
   .select_click = prv_select_click,
 };
 
+static void prv_apply_theme(Window *window) {
+  MenuWindow *data = window_get_user_data(window);
+  if (data && data->menu_layer) {
+    theme_style_menu(data->menu_layer);
+  }
+}
+
+static void prv_appear(Window *window) {
+  theme_follow(window, prv_apply_theme);
+}
+
 static void prv_unload(Window *window) {
   MenuWindow *data = window_get_user_data(window);
   if (!data) {
@@ -103,6 +115,7 @@ void menu_window_push_animated(bool animated) {
 
   window_set_user_data(data->window, data);
   window_set_window_handlers(data->window, (WindowHandlers){
+                                                .appear = prv_appear,
                                                 .unload = prv_unload,
                                               });
 
@@ -119,10 +132,6 @@ void menu_window_push_animated(bool animated) {
   data->menu_layer = menu_layer_create(menu_frame);
   if (data->menu_layer) {
     menu_layer_set_callbacks(data->menu_layer, NULL, s_menu_callbacks);
-    menu_layer_set_normal_colors(data->menu_layer, GColorWhite, GColorBlack);
-    PBL_IF_COLOR_ELSE(
-        menu_layer_set_highlight_colors(data->menu_layer, GColorCobaltBlue, GColorWhite),
-        (void)0);
     PBL_IF_ROUND_ELSE(menu_layer_set_center_focused(data->menu_layer, true), (void)0);
     menu_layer_set_click_config_onto_window(data->menu_layer, data->window);
     layer_add_child(root, menu_layer_get_layer(data->menu_layer));

@@ -4,6 +4,7 @@ Talk to your [Paseo](https://paseo.sh) agents from a Pebble watch.
 
 - **New chat**: say a question, read the answer, then press Select to continue.
 - **Chats**: your active chats, most recent first. Open one to continue it, or hold Select to archive it.
+- **Dark mode**: the app follows the dark mode setting of your watch (PebbleOS 4.45 or later).
 - **Shortcut**: opened from a Quick Launch button, the app starts listening at once.
 
 It connects to one Paseo server. New chats use the default directory and agent profile that you choose on your phone.

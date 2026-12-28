@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "comm.h"
+#include "theme.h"
 #include "voice.h"
 
 typedef enum {
@@ -415,11 +416,19 @@ static void prv_click_config_provider(void *context) {
   window_single_click_subscribe(BUTTON_ID_SELECT, prv_select_click);
 }
 
+static void prv_apply_theme(Window *window) {
+  ChatWindow *data = window_get_user_data(window);
+  if (data && data->text_layer) {
+    text_layer_set_text_color(data->text_layer, theme_text());
+  }
+}
+
 static void prv_appear(Window *window) {
   ChatWindow *data = window_get_user_data(window);
   if (!data) {
     return;
   }
+  theme_follow(window, prv_apply_theme);
   s_active = data;
   comm_set_handler(prv_on_message);
 }
@@ -553,7 +562,6 @@ static void prv_push(const char *question, const char *id, const char *title, bo
     return;
   }
   text_layer_set_background_color(data->text_layer, GColorClear);
-  text_layer_set_text_color(data->text_layer, GColorBlack);
   GFont font = fonts_get_system_font(bounds.size.w >= 200 ? FONT_KEY_GOTHIC_24 : FONT_KEY_GOTHIC_18);
   text_layer_set_font(data->text_layer, font);
   text_layer_set_text_alignment(data->text_layer,

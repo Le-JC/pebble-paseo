@@ -27,4 +27,5 @@ Independent open source app (GPL-3.0). Not made by Paseo.
 
 ## Release notes
 
+0.2.0: Dark mode. The app now follows the dark mode setting of your watch (needs PebbleOS 4.45 or later).
 0.1.3: First release.

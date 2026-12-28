@@ -3,6 +3,7 @@
 #include "chat_window.h"
 #include "comm.h"
 #include "menu_window.h"
+#include "theme.h"
 #include "voice.h"
 
 static AppTimer *s_quick_timer = NULL;
@@ -29,10 +30,12 @@ static void prv_deinit(void) {
     s_quick_timer = NULL;
   }
   voice_deinit();
+  theme_deinit();
 }
 
 int main(void) {
   comm_init();
+  theme_init();
 
   if (launch_reason() == APP_LAUNCH_QUICK_LAUNCH) {
     menu_window_push_animated(false);
